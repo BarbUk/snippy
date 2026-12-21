@@ -389,8 +389,6 @@ If you already have a keybinding for rofi, you can add snippy as a mod, it will 
 rofi -theme-str 'element-icon { size: 3ch;}' -combi-modi 'snippets:snippy' -show combi -modi combi
 ```
 
-*Note:* On Nix, rofi integration is currently **unsupported and WIP**. To use snippy, use the command `snippy` instead.
-
 **Browse snippets in terminal:**
 
 ```bash

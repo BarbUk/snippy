@@ -151,6 +151,7 @@
 
           config = lib.mkIf cfg.enable {
             home.packages = [ cfg.package ];
+            xdg.configFile."rofi/scripts/snippy".source = "${cfg.package}/bin/snippy";
             home.file = lib.mapAttrs' (path: text: {
               name = ".config/snippy/${path}";
               value = { inherit text; };
