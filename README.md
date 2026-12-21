@@ -102,7 +102,7 @@ programs.snippy.enableWayland = false;
 programs.snippy.enableX11 = false;
 ```
 
-Currently only `x86_64-linux` is supported (`aarch64-linux` support coming soon).
+Both `x86_64-linux` and `aarch64-linux` are supported.
 
 `darwin` systems are currently **unsupported**. See [#34](https://github.com/BarbUk/snippy/issues/34)
 
