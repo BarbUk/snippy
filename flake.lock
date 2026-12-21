@@ -18,7 +18,24 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "snippy-src": "snippy-src"
+      }
+    },
+    "snippy-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1791715725,
+        "narHash": "sha256-8z0pK9WWr9Q35T66BrPH9kUTtqn/BF4c5z33XryT2WM=",
+        "owner": "BarbUk",
+        "repo": "snippy",
+        "rev": "f9dbe838fba4d6487c9650a9a6ed4efe76161dee",
+        "type": "github"
+      },
+      "original": {
+        "owner": "BarbUk",
+        "repo": "snippy",
+        "type": "github"
       }
     }
   },
