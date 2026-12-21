@@ -17,6 +17,7 @@
         jq
         gettext
         perl
+        gawk
       ];
 
       buildPackage =
