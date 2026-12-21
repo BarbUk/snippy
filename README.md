@@ -102,7 +102,7 @@ programs.snippy.enableWayland = false;
 programs.snippy.enableX11 = false;
 ```
 
-Currently only `x86_64-linux` is supported (`aarch64-linux` support coming soon).
+Both `x86_64-linux` and `aarch64-linux` are supported.
 
 `darwin` systems are currently **unsupported**. See [#34](https://github.com/BarbUk/snippy/issues/34)
 
@@ -388,8 +388,6 @@ If you already have a keybinding for rofi, you can add snippy as a mod, it will 
 ```bash
 rofi -theme-str 'element-icon { size: 3ch;}' -combi-modi 'snippets:snippy' -show combi -modi combi
 ```
-
-*Note:* On Nix, rofi integration is currently **unsupported and WIP**. To use snippy, use the command `snippy` instead.
 
 **Browse snippets in terminal:**
 

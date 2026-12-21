@@ -3,25 +3,41 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
+    snippy-src = {
+      url = "github:BarbUk/snippy";
+      flake = false;
+    };
   };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      snippy-src,
+    }:
     let
-      system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
-
-      baseDeps = with pkgs; [
-        rofi
-        fzf
-        jq
-        gettext
-        perl
+      supportedSystems = [
+        "x86_64-linux"
+        "aarch64-linux"
       ];
+      forAllSystems =
+        f: nixpkgs.lib.genAttrs supportedSystems (system: f nixpkgs.legacyPackages.${system});
 
       buildPackage =
-        { x11, wayland }:
+        {
+          pkgs,
+          x11,
+          wayland,
+        }:
         let
+          baseDeps = with pkgs; [
+            rofi
+            fzf
+            jq
+            gettext
+            perl
+            gawk
+          ];
           deps =
             baseDeps
             ++ (
@@ -46,7 +62,7 @@
 
           nativeBuildInputs = [ pkgs.makeWrapper ];
 
-          src = ./.;
+          src = snippy-src;
 
           installPhase = ''
             mkdir -p $out/share/doc/snippy
@@ -62,20 +78,23 @@
         };
     in
     {
-      packages.${system} = {
+      packages = forAllSystems (pkgs: {
         default = buildPackage {
+          inherit pkgs;
           x11 = true;
           wayland = true;
         };
         wayland = buildPackage {
+          inherit pkgs;
           x11 = false;
           wayland = true;
         };
         x11 = buildPackage {
+          inherit pkgs;
           x11 = true;
           wayland = false;
         };
-      };
+      });
 
       homeManagerModule =
         {
@@ -132,6 +151,7 @@
 
           config = lib.mkIf cfg.enable {
             home.packages = [ cfg.package ];
+            xdg.configFile."rofi/scripts/snippy".source = "${cfg.package}/bin/snippy";
             home.file = lib.mapAttrs' (path: text: {
               name = ".config/snippy/${path}";
               value = { inherit text; };
