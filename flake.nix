@@ -3,17 +3,12 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
-    snippy-src = {
-      url = "github:BarbUk/snippy";
-      flake = false;
-    };
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      snippy-src,
     }:
     let
       supportedSystems = [
@@ -62,7 +57,7 @@
 
           nativeBuildInputs = [ pkgs.makeWrapper ];
 
-          src = snippy-src;
+          src = ./.;
 
           installPhase = ''
             mkdir -p $out/share/doc/snippy
