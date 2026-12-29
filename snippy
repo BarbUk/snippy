@@ -24,8 +24,7 @@
 # Based on "snippy" by "sessy"
 # (https://bbs.archlinux.org/viewtopic.php?id=71938)
 #
-# You will also need "rofi", "xsel", "xclip" and "xdotool". Get them from your linux
-# distro in the usual way.
+# See the README for the dependencies for X11, Wayland and macOS.
 #
 # To use:
 # 1. Create the directory ~/.config/snippy
@@ -50,15 +49,24 @@
 #
 set -o errexit -o pipefail -o nounset
 
+if ((BASH_VERSINFO[0] < 4)); then
+  echo "Snippy requires Bash 4 or newer. On macOS, put Homebrew Bash first in PATH." >&2
+  exit 1
+fi
+
 readonly version=1.x-dev
 
 readonly snippets_directory=${XDG_CONFIG_HOME:-$HOME/.config}/snippy
 readonly fzf_args=(--select-1 --reverse --inline-info --multi --preview '( bat --style auto --color always --language bash {} 2> /dev/null || highlight --force -O ansi -l {} 2> /dev/null ) | head -200' -1)
 
 # Deps
-readonly core_deps=(rofi fzf jq gettext perl gawk)
-readonly x11_deps=(xsel xclip xdotool)
-readonly wayland_deps=(wl-copy wl-paste)
+readonly core_deps=(fzf jq envsubst perl gawk)
+readonly x11_deps=(rofi xsel xclip xdotool)
+readonly wayland_deps=(rofi wl-copy wl-paste)
+readonly macos_deps=(pbcopy pbpaste textutil)
+
+platform=$(uname -s)
+readonly platform
 
 # Detect Wayland.  focus_wait_ms is used, as wtype uses milliseconds instead of seconds.
 readonly is_wayland="${WAYLAND_DISPLAY:+1}"
@@ -87,6 +95,7 @@ rofi_sort_method="-sorting-method fzf"
 richsnippet=false
 
 # Check window manager env variable
+current_desktop=
 if [[ -n ${XDG_CURRENT_DESKTOP+x} ]]; then
   current_desktop="${XDG_CURRENT_DESKTOP,,}"
 elif [[ -n ${XDG_SESSION_DESKTOP+x} ]]; then
@@ -134,7 +143,9 @@ is_dotool_supported_desktop_environment() {
 }
 
 get_focused_window_class() {
-  if [[ $is_wayland ]]; then
+  if [[ $platform == Darwin ]]; then
+    osascript -e 'tell application "System Events" to get unix id of first application process whose frontmost is true'
+  elif [[ $is_wayland ]]; then
     case "$current_desktop" in
     niri)
       niri msg --json focused-window | jq -r '.app_id | ascii_downcase'
@@ -204,7 +215,12 @@ move_cursor_from_end() {
 init() {
   # Check basic dependency
   local all_needed_programs_installed=true needed_programs=("${core_deps[@]}")
-  if [[ $is_wayland ]]; then
+  if [[ $platform == Darwin ]]; then
+    needed_programs+=("${macos_deps[@]}")
+    if [[ $action == gui ]]; then
+      needed_programs+=(choose osascript)
+    fi
+  elif [[ $is_wayland ]]; then
     needed_programs+=("${wayland_deps[@]}")
     if is_dotool_supported_desktop_environment; then
       needed_programs+=(dotool)
@@ -349,7 +365,7 @@ add() {
     return 1
   fi
 
-  if [ -z "$EDITOR" ]; then
+  if [ -z "${EDITOR:-}" ]; then
     EDITOR=vim
   fi
 
@@ -359,7 +375,7 @@ add() {
 edit() {
   [ -z "${snippet}" ] && return 1
 
-  if [ -z "$EDITOR" ]; then
+  if [ -z "${EDITOR:-}" ]; then
     EDITOR=vim
   fi
 
@@ -405,6 +421,11 @@ EOF
 
 gui() {
   # Use the filenames in the snippy directory as menu entries.
+  if [[ $platform == Darwin ]]; then
+    snippet=$(list | choose)
+    return
+  fi
+
   # Get the menu selection from the user.
   # shellcheck disable=SC2086
   set +o errexit
@@ -422,13 +443,37 @@ gui() {
   set -o errexit
 }
 
+paste_macos() {
+  # Use the same shortcut for terminals and GUI apps. Keep snippet data out of AppleScript.
+  osascript - "$original_window_class" "$1" <<'APPLESCRIPT'
+on run argv
+  set targetPID to item 1 of argv as integer
+  set cursorOffset to item 2 of argv as integer
+  tell application "System Events"
+    repeat 10 times
+      if (unix id of first application process whose frontmost is true) is targetPID then
+        keystroke "v" using command down
+        delay 0.15
+        repeat cursorOffset times
+          key code 123
+        end repeat
+        return
+      end if
+      delay 0.05
+    end repeat
+    error "Snippy: the original application did not regain focus."
+  end tell
+end run
+APPLESCRIPT
+}
+
 run() {
   local paste="${1:-true}"
   local current_clipboard cursor_offset_from_end=0
 
-  tmpfile=$(mktemp)
+  tmpfile=$(mktemp "${TMPDIR:-/tmp}/snippy.XXXXXXXXXX")
   readonly tmpfile
-  trap 'rm -f $tmpfile' EXIT HUP INT TRAP TERM
+  trap 'rm -f "$tmpfile"' EXIT HUP INT TRAP TERM
 
   # just return if nothing was selected
   [ -z "${snippet}" ] && return 1
@@ -507,21 +552,20 @@ run() {
     return
   fi
 
-  # save current clipboard
-  if [[ $is_wayland ]]; then
+  # Save the current clipboard. Only the Linux tools need a separate clear.
+  if [[ $platform == Darwin ]]; then
+    # Preserve trailing newlines through command substitution.
+    current_clipboard=$(pbpaste && printf .)
+    current_clipboard=${current_clipboard%.}
+  elif [[ $is_wayland ]]; then
     # Disabling errexit for wl-paste,
     # because it return 1 when they are nothing to paste
     set +o errexit
     current_clipboard=$(wl-paste)
     set -o errexit
-  else
-    current_clipboard=$(xsel --clipboard)
-  fi
-
-  # clear clipboard
-  if [[ $is_wayland ]]; then
     wl-copy --clear
   else
+    current_clipboard=$(xsel --clipboard)
     xsel --clipboard --clear
   fi
 
@@ -530,11 +574,13 @@ run() {
   if grep -q "$placeholder_clipboard" "$tmpfile"; then
     env_clipboard="$current_clipboard" gawk -i inplace -v placeholder="$placeholder_clipboard" '
     {
-        out = $0
-        while ((i = index(out, placeholder)) > 0) {
-            out = substr(out, 1, i-1) ENVIRON["env_clipboard"] substr(out, i + length(placeholder))
+        # Only scan the snippet. Clipboard text can contain the placeholder too.
+        rest = $0
+        while ((i = index(rest, placeholder)) > 0) {
+            printf "%s%s", substr(rest, 1, i-1), ENVIRON["env_clipboard"]
+            rest = substr(rest, i + length(placeholder))
         }
-        print out
+        print rest
     }' "$tmpfile"
 
     # remove last EOL
@@ -553,12 +599,31 @@ run() {
 
   # Check if there is a {cursor} placeholder
   if grep -qF $placeholder_cursor "$tmpfile"; then
+    # Count the expanded text, including trailing newlines from the clipboard.
+    content=$(cat "$tmpfile" && printf .)
+    content=${content%.}
     after_cursor="${content#*"$placeholder_cursor"}"
     cursor_offset_from_end="${#after_cursor}"
-    sed -i -e "s/$placeholder_cursor//g" "$tmpfile"
+    perl -pi -e 's/\{cursor\}//g' "$tmpfile"
   fi
 
   # Copy snippet in clipboard
+  if [[ $platform == Darwin ]]; then
+    local status=0
+    if [[ $richsnippet == true ]]; then
+      textutil -convert rtf -format html -noload -stdin -stdout <"$tmpfile" | pbcopy || status=$?
+    else
+      pbcopy <"$tmpfile" || status=$?
+    fi
+    if [[ $paste == true && $status == 0 ]]; then
+      paste_macos "$cursor_offset_from_end" || status=$?
+    fi
+    if [[ $paste == true || $status != 0 ]]; then
+      printf '%s' "$current_clipboard" | pbcopy
+    fi
+    return "$status"
+  fi
+
   if [ "$richsnippet" = true ]; then
     if [[ $is_wayland ]]; then
       wl-copy --type text/html -o <"$tmpfile"
@@ -614,6 +679,7 @@ run() {
 
 main() {
   parse_options "$@"
+  init
 
   readonly rofi_args=(
     -no-lazy-grab
@@ -685,4 +751,4 @@ main() {
   esac
 }
 
-init && main "$@"
+main "$@"

@@ -1,6 +1,6 @@
 # Snippy
 
-A powerful Linux snippet manager for enhanced productivity and workflow automation.
+A snippet manager for Linux with experimental macOS support.
 
 ![snippy](img/snippy.png)
 
@@ -16,6 +16,7 @@ Snippy is a versatile command-line snippet manager that seamlessly integrates wi
 - [Installation](#installation)
   - [Arch Linux](#arch-linux)
   - [Nix](#nix)
+  - [macOS](#macos)
   - [Manual Installation](#manual-installation)
   - [Prerequisites](#prerequisites)
   - [Initial Setup](#initial-setup)
@@ -102,9 +103,25 @@ programs.snippy.enableWayland = false;
 programs.snippy.enableX11 = false;
 ```
 
-Both `x86_64-linux` and `aarch64-linux` are supported.
+The Nix flake supports `x86_64-linux` and `aarch64-linux`. On macOS, use the manual setup below.
 
-`darwin` systems are currently **unsupported**. See [#34](https://github.com/BarbUk/snippy/issues/34)
+### macOS
+
+From a checkout of this repository, install the dependencies with Homebrew and copy Snippy into your user bin directory:
+
+```bash
+brew install bash fzf gawk gettext jq choose-gui
+export PATH="$(brew --prefix)/bin:$(brew --prefix gettext)/bin:$HOME/.local/bin:$PATH"
+mkdir -p "$HOME/.local/bin"
+install -m 755 snippy "$HOME/.local/bin/snippy"
+snippy cli
+```
+
+Use the same `PATH` in your shell and shortcut launcher so `/usr/bin/env bash` finds Bash 4 or newer. The system Bash on older installations lacks `mapfile`.
+
+- `snippy cli` uses `fzf` and copies the selection with `pbcopy`. It works without the `choose-gui` package or Accessibility access.
+- Bind `snippy gui` to a shortcut to select a snippet with [choose](https://github.com/chipsenkbeil/choose). Snippy waits for the original app to regain focus before sending Command+V. If prompted, allow the launcher to control System Events and grant it [Accessibility access](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac) in System Settings → Privacy & Security.
+- GUI mode restores the text returned by `pbpaste`. Other clipboard formats, including images, may be lost. Rich snippets are converted from HTML to RTF with `textutil`. The icon, sorting and Ctrl+Return options are specific to rofi.
 
 ### Manual Installation
 
@@ -118,7 +135,7 @@ chmod +x ~/.bin/snippy
 
 Ensure `~/.bin` is in your `PATH`.
 
-**For system-wide installation:**
+**For system-wide installation on Linux:**
 
 ```bash
 sudo curl -fsSL https://github.com/barbuk/snippy/releases/latest/download/snippy \
@@ -139,10 +156,12 @@ Snippy requires the following dependencies to be installed:
 
 **Core dependencies:**
 
-- `rofi` - Application launcher and menu
+- Bash 4 or newer
 - `fzf` - Command-line fuzzy finder
 - `jq` - JSON processor
 - `gettext` - Required for `envsubst` (variable expansion)
+- `gawk` and `perl` - Text processing
+- `rofi` - Application launcher and menu on Linux
 
 **For X11:**
 
@@ -160,7 +179,6 @@ Snippy requires the following dependencies to be installed:
 **Optional (for enhanced features):**
 
 - `bat` or `highlight` - Syntax highlighting in preview
-- `perl` - Required for certain text processing features
 
 </details>
 
@@ -537,6 +555,7 @@ When using GUI mode with wofi (on GNOME):
 
 - **X11** - Full support with `xdotool`, `xsel`, and `xclip`
 - **Wayland** - Full support with `wl-clipboard`, `wtype` (wlroots compositors), and `dotool` (KDE Plasma and GNOME)
+- **macOS** - Experimental [manual setup](#macos) with `choose`, `pbcopy`, `pbpaste` and `osascript`
 
 ### Desktop Environments
 
